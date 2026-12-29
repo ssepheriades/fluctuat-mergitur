@@ -3,6 +3,8 @@
 namespace App\Controller\Admin;
 
 use App\Entity\Source;
+use App\Service\SourceCatalog;
+use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
@@ -15,6 +17,10 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
  */
 class SourceCrudController extends AbstractCrudController
 {
+    public function __construct(private readonly SourceCatalog $catalog)
+    {
+    }
+
     public static function getEntityFqcn(): string
     {
         return Source::class;
@@ -33,6 +39,21 @@ class SourceCrudController extends AbstractCrudController
         yield IdField::new('id')->hideOnForm();
         yield TextField::new('url', 'URL');
         yield BooleanField::new('isVisible', 'Visible');
-        yield AssociationField::new('controversyItem', 'Fait')->autocomplete();
+        yield AssociationField::new('controversyItems', 'Faits')->autocomplete();
+        yield AssociationField::new('campaignPromises', 'Promesses')->autocomplete();
+    }
+
+    public function persistEntity(EntityManagerInterface $entityManager, object $entityInstance): void
+    {
+        if ($entityInstance instanceof Source) {
+            $reused = $this->catalog->reusePosted($entityInstance);
+            if ($reused !== $entityInstance) {
+                parent::updateEntity($entityManager, $reused);
+
+                return;
+            }
+        }
+
+        parent::persistEntity($entityManager, $entityInstance);
     }
 }

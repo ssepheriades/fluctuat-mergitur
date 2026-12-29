@@ -5,7 +5,9 @@ namespace App\Controller\Admin;
 use App\Entity\CampaignPromise;
 use App\Entity\Source;
 use App\Form\SourceType;
+use App\Service\SourceCatalog;
 use App\Service\UploadedImageField;
+use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
@@ -22,8 +24,28 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
  */
 class CampaignPromiseCrudController extends AbstractCrudController
 {
-    public function __construct(private readonly UploadedImageField $images)
+    public function __construct(
+        private readonly UploadedImageField $images,
+        private readonly SourceCatalog $catalog,
+    ) {
+    }
+
+    public function persistEntity(EntityManagerInterface $entityManager, object $entityInstance): void
     {
+        if ($entityInstance instanceof CampaignPromise) {
+            $this->catalog->deduplicatePromiseSources($entityInstance);
+        }
+
+        parent::persistEntity($entityManager, $entityInstance);
+    }
+
+    public function updateEntity(EntityManagerInterface $entityManager, object $entityInstance): void
+    {
+        if ($entityInstance instanceof CampaignPromise) {
+            $this->catalog->deduplicatePromiseSources($entityInstance);
+        }
+
+        parent::updateEntity($entityManager, $entityInstance);
     }
 
     public static function getEntityFqcn(): string

@@ -57,7 +57,7 @@ En local : `API_TOKEN=` dans `api/.env.local` (modèle : `api/.env.local.example
 
 Format de lecture et d’écriture : `application/ld+json`. `PATCH` : `application/merge-patch+json`. Les relations s’écrivent par IRI. Identifiants UUID, sauf les thèmes (entier). Pagination des collections : `?page=` (1-based, 30 éléments). Pas de filtre de recherche ni de tri exposé.
 
-Sans jeton, les fiches `isVisible: false` sont absentes (404 sur l’item, omises des listes). Avec le jeton, le `GET` de la ressource les renvoie. Les listes imbriquées (`sources`, `controversyItems`, `keyFigures`, `people`) ne contiennent que les éléments visibles.
+Sans jeton, les fiches `isVisible: false` sont absentes (404 sur l’item, omises des listes). Avec le jeton, le `GET` de la ressource les renvoie. Les listes imbriquées (`sources`, `controversyItems`, `keyFigures`, `people`) ne contiennent que les éléments visibles. Une source est un enregistrement unique par URL canonique (casse de l’hôte, `www.` et slash final ignorés ; la query string est conservée) et peut être liée à plusieurs faits et promesses.
 
 | Ressource | Chemin | Lecture | Écriture (jeton) | Champs principaux |
 |-----------|--------|---------|------------------|-------------------|
@@ -69,7 +69,7 @@ Sans jeton, les fiches `isVisible: false` sont absentes (404 sur l’item, omise
 | Promesses | `/api/campaign_promises` | GET | POST PUT PATCH DELETE | `title`, `quote`, `status` (`kept`, `partial`, `broken`, `in_progress`), `resultType` (`absolute`, `percentage`), `resultValue`, `objective`, `resultLabel`, `isVisible`, `theme` (IRI). `illustration` en lecture |
 | Affaires | `/api/controversies` | GET | POST PUT PATCH DELETE | `name` (64), `shortDescription` (255), `isVisible`, `theme` (IRI). `illustration` en lecture |
 | Faits | `/api/controversy_items` | GET | POST PUT PATCH DELETE | `type` (`fact`, `statement`, `publication`), `title`, `date` (`YYYY-MM-DD`), `datePrecision` (`day`, `month`, `year`), `shortDescription`, `isVisible`, `controversy` (IRI), `people` (IRI) |
-| Sources | `/api/sources` | GET | POST PUT PATCH DELETE | `url`, `isVisible`, `controversyItem` ou `campaignPromise` (IRI). `provider` (`link`, `youtube`, `dailymotion`, `vimeo`, `tweet`), titre et vignette sont déduits de l’URL |
+| Sources | `/api/sources` | GET | POST PUT PATCH DELETE | `url`, `isVisible`, `controversyItems` et `campaignPromises` (IRI). Une URL déjà connue est réutilisée : `POST` rattache alors les faits ou promesses à la source existante. Les alias d’écriture `controversyItem` et `campaignPromise` restent acceptés. `provider` (`link`, `youtube`, `dailymotion`, `vimeo`, `tweet`), titre et vignette sont déduits de l’URL |
 | Chiffres clés | `/api/key_figures` | GET | POST PUT PATCH DELETE | `figure` (32), `label` (64), `subLabel`, `priority`, `isVisible`, `controversy` (IRI) |
 | Contact | `/api/contacts` | — | POST public | `name`, `email`, `message`, `controversy` (IRI, optionnel). 5 envois par heure et par IP |
 

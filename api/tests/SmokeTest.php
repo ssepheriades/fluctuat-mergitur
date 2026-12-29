@@ -243,6 +243,8 @@ class SmokeTest extends WebTestCase
         $item->addSource($hidden);
         $item->addSource($visible);
         $manager->flush();
+        $hiddenId = $hidden->getId();
+        $visibleId = $visible->getId();
 
         try {
             $client->request('GET', '/api/controversy_items/'.$item->getId(), server: [
@@ -264,6 +266,8 @@ class SmokeTest extends WebTestCase
             self::assertNotContains('https://example.com/source-masquee', $controversyUrls);
         } finally {
             $this->removeControversy($controversy->getId());
+            $this->removeSource($hiddenId);
+            $this->removeSource($visibleId);
         }
     }
 
@@ -344,6 +348,22 @@ class SmokeTest extends WebTestCase
         }
 
         $manager->remove($controversy);
+        $manager->flush();
+    }
+
+    private function removeSource(?Uuid $id): void
+    {
+        if (null === $id) {
+            return;
+        }
+
+        $manager = $this->manager();
+        $source = $manager->find(Source::class, $id);
+        if (!$source instanceof Source) {
+            return;
+        }
+
+        $manager->remove($source);
         $manager->flush();
     }
 
