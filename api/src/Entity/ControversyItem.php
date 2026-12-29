@@ -77,7 +77,7 @@ class ControversyItem
     /**
      * @var Collection<int, Source>
      */
-    #[ORM\OneToMany(targetEntity: Source::class, mappedBy: 'controversyItem', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\ManyToMany(targetEntity: Source::class, mappedBy: 'controversyItems', cascade: ['persist'])]
     private Collection $sources;
 
     #[ORM\Column]
@@ -216,7 +216,7 @@ class ControversyItem
     {
         if (!$this->sources->contains($source)) {
             $this->sources->add($source);
-            $source->setControversyItem($this);
+            $source->addControversyItem($this);
         }
 
         return $this;
@@ -224,7 +224,9 @@ class ControversyItem
 
     public function removeSource(Source $source): static
     {
-        $this->sources->removeElement($source);
+        if ($this->sources->removeElement($source)) {
+            $source->removeControversyItem($this);
+        }
 
         return $this;
     }

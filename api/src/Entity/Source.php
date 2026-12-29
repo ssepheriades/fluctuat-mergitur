@@ -12,20 +12,27 @@ use ApiPlatform\Metadata\Put;
 use App\Enum\SourceProvider;
 use App\Repository\SourceRepository;
 use App\Security\ApiAccess;
+use App\Service\CanonicalUrl;
 use App\Service\ResolvedEmbed;
+use App\State\SourceProcessor;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: SourceRepository::class)]
+#[ORM\UniqueConstraint(name: 'uniq_source_canonical_url', columns: ['canonical_url'])]
+#[ORM\HasLifecycleCallbacks]
 #[ApiResource(
     operations: [
         new Get(),
         new GetCollection(),
-        new Post(security: ApiAccess::WRITE),
+        new Post(security: ApiAccess::WRITE, processor: SourceProcessor::class),
         new Put(security: ApiAccess::WRITE),
         new Patch(security: ApiAccess::WRITE),
         new Delete(security: ApiAccess::WRITE),
@@ -41,18 +48,33 @@ class Source
     #[Groups(['controversy:read', 'promise:read'])]
     private ?Uuid $id = null;
 
-    #[ORM\ManyToOne(inversedBy: 'sources')]
+    /**
+     * @var Collection<int, ControversyItem>
+     */
+    #[ORM\ManyToMany(targetEntity: ControversyItem::class, inversedBy: 'sources')]
+    #[ORM\JoinTable(name: 'source_controversy_item')]
+    #[ORM\JoinColumn(name: 'source_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'controversy_item_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
     #[Groups(['api:write'])]
-    private ?ControversyItem $controversyItem = null;
+    private Collection $controversyItems;
 
-    #[ORM\ManyToOne(inversedBy: 'sources')]
+    /**
+     * @var Collection<int, CampaignPromise>
+     */
+    #[ORM\ManyToMany(targetEntity: CampaignPromise::class, inversedBy: 'sources')]
+    #[ORM\JoinTable(name: 'source_campaign_promise')]
+    #[ORM\JoinColumn(name: 'source_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'campaign_promise_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
     #[Groups(['api:write'])]
-    private ?CampaignPromise $campaignPromise = null;
+    private Collection $campaignPromises;
 
     #[ORM\Column(type: Types::TEXT)]
     #[Assert\NotBlank]
     #[Groups(['controversy:read', 'promise:read', 'api:write'])]
     private ?string $url = null;
+
+    #[ORM\Column(type: Types::TEXT)]
+    private ?string $canonicalUrl = null;
 
     #[ORM\Column(length: 32, enumType: SourceProvider::class, options: ['default' => 'link'])]
     #[Groups(['controversy:read', 'promise:read'])]
@@ -83,31 +105,135 @@ class Source
     #[Groups(['controversy:read', 'promise:read', 'api:write'])]
     private ?bool $isVisible = false;
 
+    public function __construct()
+    {
+        $this->controversyItems = new ArrayCollection();
+        $this->campaignPromises = new ArrayCollection();
+    }
+
     public function getId(): ?Uuid
     {
         return $this->id;
     }
 
-    public function getControversyItem(): ?ControversyItem
+    /**
+     * @return Collection<int, ControversyItem>
+     */
+    public function getControversyItems(): Collection
     {
-        return $this->controversyItem;
+        return $this->controversyItems;
     }
 
+    /**
+     * @param iterable<int, ControversyItem> $controversyItems
+     */
+    #[Groups(['api:write'])]
+    public function setControversyItems(iterable $controversyItems): static
+    {
+        foreach ($this->controversyItems->toArray() as $existing) {
+            $this->removeControversyItem($existing);
+        }
+
+        foreach ($controversyItems as $controversyItem) {
+            $this->addControversyItem($controversyItem);
+        }
+
+        return $this;
+    }
+
+    public function addControversyItem(ControversyItem $controversyItem): static
+    {
+        if (!$this->controversyItems->contains($controversyItem)) {
+            $this->controversyItems->add($controversyItem);
+            $controversyItem->addSource($this);
+        }
+
+        return $this;
+    }
+
+    public function removeControversyItem(ControversyItem $controversyItem): static
+    {
+        if ($this->controversyItems->removeElement($controversyItem)) {
+            $controversyItem->removeSource($this);
+        }
+
+        return $this;
+    }
+
+    public function getControversyItem(): ?ControversyItem
+    {
+        $item = $this->controversyItems->first();
+
+        return $item instanceof ControversyItem ? $item : null;
+    }
+
+    #[Groups(['api:write'])]
     public function setControversyItem(?ControversyItem $controversyItem): static
     {
-        $this->controversyItem = $controversyItem;
+        if (null !== $controversyItem) {
+            $this->addControversyItem($controversyItem);
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, CampaignPromise>
+     */
+    public function getCampaignPromises(): Collection
+    {
+        return $this->campaignPromises;
+    }
+
+    /**
+     * @param iterable<int, CampaignPromise> $campaignPromises
+     */
+    #[Groups(['api:write'])]
+    public function setCampaignPromises(iterable $campaignPromises): static
+    {
+        foreach ($this->campaignPromises->toArray() as $existing) {
+            $this->removeCampaignPromise($existing);
+        }
+
+        foreach ($campaignPromises as $campaignPromise) {
+            $this->addCampaignPromise($campaignPromise);
+        }
+
+        return $this;
+    }
+
+    public function addCampaignPromise(CampaignPromise $campaignPromise): static
+    {
+        if (!$this->campaignPromises->contains($campaignPromise)) {
+            $this->campaignPromises->add($campaignPromise);
+            $campaignPromise->addSource($this);
+        }
+
+        return $this;
+    }
+
+    public function removeCampaignPromise(CampaignPromise $campaignPromise): static
+    {
+        if ($this->campaignPromises->removeElement($campaignPromise)) {
+            $campaignPromise->removeSource($this);
+        }
 
         return $this;
     }
 
     public function getCampaignPromise(): ?CampaignPromise
     {
-        return $this->campaignPromise;
+        $promise = $this->campaignPromises->first();
+
+        return $promise instanceof CampaignPromise ? $promise : null;
     }
 
+    #[Groups(['api:write'])]
     public function setCampaignPromise(?CampaignPromise $campaignPromise): static
     {
-        $this->campaignPromise = $campaignPromise;
+        if (null !== $campaignPromise) {
+            $this->addCampaignPromise($campaignPromise);
+        }
 
         return $this;
     }
@@ -120,8 +246,28 @@ class Source
     public function setUrl(string $url): static
     {
         $this->url = $url;
+        $this->refreshCanonicalUrl();
 
         return $this;
+    }
+
+    #[Ignore]
+    public function getCanonicalUrl(): ?string
+    {
+        return $this->canonicalUrl;
+    }
+
+    #[ORM\PrePersist]
+    #[ORM\PreUpdate]
+    public function refreshCanonicalUrl(): void
+    {
+        if (null === $this->url || '' === trim($this->url)) {
+            $this->canonicalUrl = $this->url;
+
+            return;
+        }
+
+        $this->canonicalUrl = CanonicalUrl::canonicalize($this->url);
     }
 
     public function getProvider(): SourceProvider

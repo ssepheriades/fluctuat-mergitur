@@ -54,6 +54,8 @@ class CampaignPromiseTest extends WebTestCase
         $promise->addSource($masked);
         $manager->persist($promise);
         $manager->flush();
+        $visibleId = $visible->getId();
+        $maskedId = $masked->getId();
 
         try {
             $client->request('GET', '/api/campaign_promises', server: [
@@ -87,6 +89,8 @@ class CampaignPromiseTest extends WebTestCase
         } finally {
             $this->removePromise($promise->getId());
             $this->removePromise($hidden->getId());
+            $this->removeSource($visibleId);
+            $this->removeSource($maskedId);
             $this->removeTheme($theme->getId());
         }
     }
@@ -176,6 +180,22 @@ class CampaignPromiseTest extends WebTestCase
         }
 
         $manager->remove($promise);
+        $manager->flush();
+    }
+
+    private function removeSource(?Uuid $id): void
+    {
+        if (null === $id) {
+            return;
+        }
+
+        $manager = $this->manager();
+        $source = $manager->find(Source::class, $id);
+        if (!$source instanceof Source) {
+            return;
+        }
+
+        $manager->remove($source);
         $manager->flush();
     }
 

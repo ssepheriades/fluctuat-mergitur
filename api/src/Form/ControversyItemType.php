@@ -8,6 +8,7 @@ use App\Entity\Source;
 use App\Enum\ControversyItemType as ItemType;
 use App\Enum\DatePrecision;
 use App\Repository\PersonRepository;
+use App\Service\SourceCatalog;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
@@ -22,6 +23,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class ControversyItemType extends AbstractType
 {
+    public function __construct(private readonly SourceCatalog $catalog)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -82,6 +87,8 @@ class ControversyItemType extends AbstractType
                 if (null === $item->isVisible()) {
                     $item->setIsVisible(true);
                 }
+
+                $this->catalog->deduplicateItemSources($item);
             });
     }
 

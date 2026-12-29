@@ -103,7 +103,7 @@ class CampaignPromise
     /**
      * @var Collection<int, Source>
      */
-    #[ORM\OneToMany(targetEntity: Source::class, mappedBy: 'campaignPromise', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\ManyToMany(targetEntity: Source::class, mappedBy: 'campaignPromises', cascade: ['persist'])]
     private Collection $sources;
 
     public function __construct()
@@ -360,7 +360,7 @@ class CampaignPromise
     {
         if (!$this->sources->contains($source)) {
             $this->sources->add($source);
-            $source->setCampaignPromise($this);
+            $source->addCampaignPromise($this);
         }
 
         return $this;
@@ -368,7 +368,9 @@ class CampaignPromise
 
     public function removeSource(Source $source): static
     {
-        $this->sources->removeElement($source);
+        if ($this->sources->removeElement($source)) {
+            $source->removeCampaignPromise($this);
+        }
 
         return $this;
     }
